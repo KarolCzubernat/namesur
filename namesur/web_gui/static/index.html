@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="__CSRF_TOKEN__">
+  <title>namesur — Panel OSINT</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Lewy pasek nawigacyjny (deep slate-navy shell) -->
+    <aside class="nav-rail" aria-label="Nawigacja główna">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2.5"></rect>
+            <path d="M3 7.5 12 13l9-5.5"></path>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-name">namesur</span>
+          <span class="brand-ver" id="app-version">v1.0.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" role="tablist" aria-orientation="vertical">
+        <button type="button" class="nav-btn is-active" data-view="scanner" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <span>Skaner</span>
+        </button>
+
+        <button type="button" class="nav-btn" data-view="results" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <path d="M3 9.5h18M9 9.5V20"></path>
+          </svg>
+          <span>Wyniki</span>
+          <span class="nav-badge" id="nav-results-badge" hidden>0</span>
+        </button>
+
+        <button type="button" class="nav-btn" data-view="keys" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="15" r="4"></circle>
+            <path d="m11 12 9-9M16.5 6.5l3 3M19 4l2 2"></path>
+          </svg>
+          <span>Klucze API</span>
+          <span class="nav-badge" id="nav-keys-badge">0/33</span>
+        </button>
+
+        <button type="button" class="nav-btn" data-view="doctor" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 12h-4l-3 7-6-14-3 7H2"></path>
+          </svg>
+          <span>Diagnostyka</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <div class="rail-meta">
+          <span class="rail-dot" aria-hidden="true"></span>
+          <span>127.0.0.1 · offline UI</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Główny obszar roboczy -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-title-group">
+          <h1 class="page-title" id="page-title">Skaner</h1>
+          <span class="status-pill" id="live-status-pill" data-state="idle">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span id="live-status-text">Gotowy</span>
+          </span>
+        </div>
+        <div class="topbar-actions">
+          <span class="topbar-chip" id="topbar-profile-chip">Profil: medium</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="topbar-go-results" hidden>Otwórz wyniki</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+        <!-- ── WIDOK 1: SKANER ───────────────────────────────────────────── -->
+        <section class="view is-active" id="view-scanner" aria-labelledby="page-title">
+          <div class="notice-banner" role="note">
+            <svg class="notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 9v4M12 17h.01"></path>
+              <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path>
+            </svg>
+            <p id="rate-limit-banner">
+              Pierwszy skan zwykle działa najlepiej — powtórne uruchomienia z tego samego IP mogą wywołać rate limiting (HTTP 429). Przy częstszych testach zaleca się zmianę IP (VPN lub pojedyncze proxy) i korzystanie z cache.
+            </p>
+          </div>
+
+          <div class="mode-switch" role="tablist" aria-label="Tryb pracy narzędzia">
+            <button type="button" class="mode-btn is-active" data-mode="v1" role="tab" aria-selected="true">Szukaj maila (v1)</button>
+            <button type="button" class="mode-btn" data-mode="v2" role="tab" aria-selected="false">Sprawdź konkretny e-mail (v2)</button>
+          </div>
+
+          <form id="v2-form" class="panel" hidden novalidate>
+            <div class="panel-head">
+              <h2>Sprawdzenie jednego adresu e-mail (v2)</h2>
+            </div>
+            <div class="form-grid">
+              <label class="field span-full">
+                <span class="field-label">Adres e-mail</span>
+                <input type="text" id="v2-email" placeholder="np. jan.kowalski@gmail.com lub jan@firma.pl" autocomplete="off">
+                <span class="field-help" id="v2-provider-hint">Wpisz adres e-mail — automatycznie rozpoznamy rodzinę dostawcy (Gmail, Proton, Tuta, Microsoft, domena firmowa).</span>
+              </label>
+              <label class="field">
+                <span class="field-label">Maks. pivoty / nicki (1 poziom)</span>
+                <input type="number" id="v2-max-pivots" value="3" min="0" max="10" class="mono-num">
+              </label>
+              <label class="field">
+                <span class="field-label">Pojedyncze proxy (opcjonalnie)</span>
+                <input type="text" id="v2-proxy" placeholder="http://127.0.0.1:8080 lub socks5h://..." autocomplete="off">
+              </label>
+              <label class="field span-full">
+                <span class="field-label">Opcjonalny kontekst PL (NIP / REGON dla rejestrów CEIDG/GUS)</span>
+                <input type="text" id="v2-keywords" placeholder="np. 1234567890" autocomplete="off">
+              </label>
+            </div>
+
+            <div class="v2-options-grid">
+              <label class="check-item"><input type="checkbox" id="v2-leaks" checked><span>Wycieki i infostealery (XON breach-analytics, LeakCheck, HR, HIBP)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-us" checked><span>User Scanner (email-only + cross-scan verified)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-ghunt" checked><span>GHUNT-Masscan (Google / Google Workspace, bez Maps)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-identity" checked><span>Tożsamość (Gravatar v3, OpenPGP, HKP, GitLab, GitHub, Keybase)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-maigret" checked><span>Maigret dla nicków/pivotów (miękkie poszlaki)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-free-apis"><span>API z darmowym kluczem (--need-api-free)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-derive" checked><span>Wyprowadź nick z części lokalnej (z filtrem pospolitych)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-skip-onetime"><span>Oszczędzaj pule jednorazowe (one_time_starter)</span></label>
+              <label class="check-item"><input type="checkbox" id="v2-no-cache"><span>Pomiń lokalny cache</span></label>
+            </div>
+
+            <div class="action-bar">
+              <button type="button" class="btn btn-secondary" id="v2-btn-dry-run">Podgląd planu (Dry-run)</button>
+              <button type="submit" class="btn btn-primary" id="v2-btn-start">Sprawdź adres</button>
+              <button type="button" class="btn btn-danger" id="v2-btn-cancel" hidden>Zatrzymaj</button>
+            </div>
+          </form>
+
+          <form id="scan-form" class="scanner-grid" novalidate>
+            <div class="panel span-main">
+              <div class="panel-head">
+                <h2>Dane o osobie</h2>
+                <button type="button" class="btn-link" id="btn-clear-form">Wyczyść pola</button>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field-label">Imiona / zdrobnienia</span>
+                  <input type="text" id="in-first" placeholder="np. Jan, Janek" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span class="field-label">Nazwiska</span>
+                  <input type="text" id="in-last" placeholder="np. Kowalski, Nowak-Kowalski" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span class="field-label">Username'y (bezpośrednie -u)</span>
+                  <input type="text" id="in-usernames" placeholder="np. jkow99, janek.dev" autocomplete="off">
+                  <span class="field-help">Tworzy dokładne &lt;username&gt;@&lt;domena&gt; bez wybuchu kombinacji.</span>
+                </label>
+                <label class="field">
+                  <span class="field-label">Liczby / roczniki / daty</span>
+                  <input type="text" id="in-numbers" placeholder="np. 05 94 2005" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span class="field-label">Słowa kluczowe (miasto, firma, NIP)</span>
+                  <input type="text" id="in-keywords" placeholder="np. warszawa, acme, 1234567890" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span class="field-label">Własne / firmowe domeny</span>
+                  <input type="text" id="in-domains" placeholder="np. acme.pl firma.com" autocomplete="off">
+                </label>
+              </div>
+
+              <div class="presets-block">
+                <div class="field-label">Presety domen</div>
+                <div class="preset-chips" id="preset-chips"></div>
+                <p class="inline-warn" id="preset-regional-warn" hidden>
+                  Wybrano preset regionalny Microsoft — wygeneruje dużo kombinacji i może szybko zużyć limity API.
+                </p>
+              </div>
+            </div>
+
+            <div class="panel span-side">
+              <div class="panel-head">
+                <h2>Ustawienia przebiegu</h2>
+              </div>
+              <div class="form-stack">
+                <label class="field">
+                  <span class="field-label">Profil skanu</span>
+                  <select id="in-profile">
+                    <option value="low">low — szybki i bezpieczny</option>
+                    <option value="medium" selected>medium — zrównoważony</option>
+                    <option value="high">high — szeroki</option>
+                    <option value="max">max — pełny zakres</option>
+                  </select>
+                  <span class="field-help" id="profile-description">Zrównoważony lejek (~50–70% bezpiecznego budżetu godzinowego).</span>
+                </label>
+
+                <div class="form-row-2">
+                  <label class="field">
+                    <span class="field-label">Głębokość</span>
+                    <select id="in-depth">
+                      <option value="basic">basic</option>
+                      <option value="standard" selected>standard</option>
+                      <option value="deep">deep</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Limit wyników</span>
+                    <input type="number" id="in-limit" value="500" min="0" max="50000" class="mono-num">
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span class="field-label">Pojedyncze proxy (opcjonalnie)</span>
+                  <input type="text" id="in-proxy" placeholder="http://127.0.0.1:8080 lub socks5h://..." autocomplete="off">
+                </label>
+
+                <div class="check-list">
+                  <label class="check-item"><input type="checkbox" id="in-popular-only"><span>Tylko najpopularniejsze domeny (<code>--popular-only</code>)</span></label>
+                  <label class="check-item"><input type="checkbox" id="in-strict" checked><span>Walidacja reguł dostawców (Gmail, Proton, RFC)</span></label>
+                  <label class="check-item"><input type="checkbox" id="in-expand-years" checked><span>Rozwijaj dwucyfrowe roczniki (05 → 2005)</span></label>
+                  <label class="check-item"><input type="checkbox" id="in-no-cache"><span>Pomiń lokalny cache (wymuś nowe zapytania)</span></label>
+                  <label class="check-item"><input type="checkbox" id="in-skip-onetime"><span>Oszczędzaj pule jednorazowe (one_time_starter)</span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Przełączniki modułów -->
+            <div class="panel span-full">
+              <div class="panel-head">
+                <h2>Moduły sprawdzające</h2>
+                <button type="button" class="btn-link" id="btn-preset-full">Włącz wszystkie dostępne</button>
+              </div>
+              <div class="modules-grid">
+                <div class="mod-tile" data-mod="ghunt">
+                  <label class="mod-head">
+                    <input type="checkbox" id="mod-ghunt">
+                    <span class="mod-name">GHUNT-Masscan</span>
+                    <span class="mod-state" id="mod-state-ghunt">Sprawdzam…</span>
+                  </label>
+                  <p class="mod-desc">Weryfikacja kont Google (również iCloud/WP/Onet). Moduł Google Maps jest wyłączony.</p>
+                  <div class="mod-opts" hidden>
+                    <label class="field-inline">
+                      <span>Zakres</span>
+                      <select id="opt-ghunt-scope">
+                        <option value="all">all (wszystkie)</option>
+                        <option value="google">tylko google</option>
+                      </select>
+                    </label>
+                    <label class="field-inline">
+                      <span>Opóźnienie (s)</span>
+                      <input type="number" id="opt-ghunt-delay" value="2.0" min="0" max="30" step="0.5" class="mono-num">
+                    </label>
+                  </div>
+                </div>
+
+                <div class="mod-tile" data-mod="leaks">
+                  <label class="mod-head">
+                    <input type="checkbox" id="mod-leaks">
+                    <span class="mod-name">Wycieki (--leaks)</span>
+                    <span class="mod-state state-ok">Dostępne</span>
+                  </label>
+                  <p class="mod-desc">LeakCheck (hash SHA-256), XposedOrNot, Hudson Rock v2 oraz katalog HIBP (bez haseł).</p>
+                  <div class="mod-opts" hidden>
+                    <label class="check-item"><input type="checkbox" id="opt-leaks-hash" checked><span>Hashuj w LeakCheck (SHA-256[:24])</span></label>
+                    <label class="field-inline">
+                      <span>Deep limit (XON)</span>
+                      <input type="number" id="opt-leaks-deep" value="8" min="0" max="100" class="mono-num">
+                    </label>
+                  </div>
+                </div>
+
+                <div class="mod-tile" data-mod="user_scanner">
+                  <label class="mod-head">
+                    <input type="checkbox" id="mod-user-scanner">
+                    <span class="mod-name">User Scanner</span>
+                    <span class="mod-state" id="mod-state-us">Sprawdzam…</span>
+                  </label>
+                  <p class="mod-desc">Sprawdza rejestrację czołówki adresów e-mail w publicznych serwisach (email-only).</p>
+                  <div class="mod-opts" hidden>
+                    <div class="form-row-2">
+                      <label class="field-inline">
+                        <span>Limit e-maili</span>
+                        <input type="number" id="opt-us-limit" value="15" min="0" max="100" class="mono-num">
+                      </label>
+                      <label class="field-inline">
+                        <span>Kategorie</span>
+                        <input type="text" id="opt-us-cats" placeholder="dev,social">
+                      </label>
+                    </div>
+                    <label class="check-item"><input type="checkbox" id="opt-us-cross"><span>Cross-scan (verified, głębokość 1)</span></label>
+                  </div>
+                </div>
+
+                <div class="mod-tile" data-mod="maigret">
+                  <label class="mod-head">
+                    <input type="checkbox" id="mod-maigret">
+                    <span class="mod-name">Maigret (-u)</span>
+                    <span class="mod-state" id="mod-state-maigret">Sprawdzam…</span>
+                  </label>
+                  <p class="mod-desc">Pomocnicze poszlaki profilowe dla podanych username'ów (ograniczona waga punktowa).</p>
+                  <div class="mod-opts" hidden>
+                    <label class="field-inline">
+                      <span>Top sites</span>
+                      <input type="number" id="opt-maigret-top" value="150" min="10" max="1000" class="mono-num">
+                    </label>
+                    <label class="check-item"><input type="checkbox" id="opt-maigret-raw"><span>Zachowaj surowy raport JSON</span></label>
+                  </div>
+                </div>
+
+                <div class="mod-tile" data-mod="identity">
+                  <label class="mod-head">
+                    <input type="checkbox" id="mod-identity">
+                    <span class="mod-name">Tożsamość (--identity)</span>
+                    <span class="mod-state state-ok">Dostępne</span>
+                  </label>
+                  <p class="mod-desc">6 bezkluczowych API: Gravatar v3, keys.openpgp.org, Ubuntu HKP, GitLab, GitHub, Keybase.</p>
+                  <div class="mod-opts" hidden>
+                    <label class="field-inline">
+                      <span>Limit e-maili</span>
+                      <input type="number" id="opt-id-limit" value="25" min="0" max="300" class="mono-num">
+                    </label>
+                    <label class="check-item"><input type="checkbox" id="opt-id-gh-events"><span>Pobierz zdarzenia GitHub PushEvent</span></label>
+                  </div>
+                </div>
+
+                <div class="mod-tile" data-mod="free_apis">
+                  <label class="mod-head">
+                    <input type="checkbox" id="mod-free-apis">
+                    <span class="mod-name">API z kluczem (--need-api-free)</span>
+                    <span class="mod-state" id="mod-state-free-apis">0/33</span>
+                  </label>
+                  <p class="mod-desc">Opcjonalna warstwa 33 darmowych API po rejestracji (dorking, B2B, WHOIS, CEIDG, GUS).</p>
+                  <div class="mod-opts" hidden>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-jump-keys">Zarządzaj kluczami API</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="action-bar">
+                <button type="button" class="btn btn-secondary" id="btn-dry-run">Podgląd planu (Dry-run)</button>
+                <button type="submit" class="btn btn-primary" id="btn-start-scan">Uruchom skan</button>
+                <button type="button" class="btn btn-danger" id="btn-cancel-scan" hidden>Zatrzymaj</button>
+              </div>
+            </div>
+          </form>
+
+          <!-- Plan Dry-run -->
+          <div class="panel" id="plan-panel" hidden>
+            <div class="panel-head">
+              <h2>Podgląd planu (bez zapytań sieciowych)</h2>
+              <button type="button" class="btn-link" id="btn-close-plan">Ukryj</button>
+            </div>
+            <div class="stat-strip" id="plan-stats"></div>
+            <div id="plan-calls" class="kv-grid"></div>
+            <ul id="plan-warnings" class="warn-list"></ul>
+          </div>
+
+          <!-- Postęp na żywo + SSE logi -->
+          <div class="panel" id="progress-panel" hidden>
+            <div class="panel-head">
+              <div class="progress-title-row">
+                <h2 id="progress-stage">Inicjalizacja</h2>
+                <span class="mono-num progress-pct" id="progress-pct">0%</span>
+              </div>
+              <div class="progress-counters" id="progress-counters"></div>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <details class="logs-details" id="logs-details" open>
+              <summary>Strumień logów na żywo</summary>
+              <div class="log-stream" id="log-stream" aria-live="polite"></div>
+            </details>
+          </div>
+        </section>
+
+        <!-- ── WIDOK 2: WYNIKI ───────────────────────────────────────────── -->
+        <section class="view" id="view-results" hidden>
+          <div class="panel results-toolbar-panel">
+            <div class="results-top-row">
+              <label class="field-inline">
+                <span>Sesja</span>
+                <select id="session-select">
+                  <option value="">Brak zapisanych sesji</option>
+                </select>
+              </label>
+              <div class="export-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json" disabled>Pobierz JSON</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-csv" disabled>Pobierz CSV</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-txt" disabled>Pobierz TXT</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-raw-json" disabled>Surowy JSON</button>
+              </div>
+            </div>
+
+            <div class="stat-strip" id="results-summary-strip"></div>
+
+            <div class="filter-bar">
+              <input type="search" id="filter-query" placeholder="Szukaj: adres, domena, powód…" aria-label="Szukaj wyników">
+              <select id="filter-confidence" aria-label="Poziom pewności">
+                <option value="">Wszystkie poziomy pewności</option>
+                <option value="wysokie">wysokie</option>
+                <option value="średnie">średnie</option>
+                <option value="niskie">niskie</option>
+                <option value="brak_sygnałów">brak_sygnałów</option>
+                <option value="nie_sprawdzono">nie_sprawdzono</option>
+              </select>
+              <select id="filter-flag" aria-label="Filtr ostrzeżeń">
+                <option value="">Wszystkie flagi</option>
+                <option value="kolizja_nazwiska">kolizja_nazwiska</option>
+                <option value="pospolity_username">pospolity_username</option>
+                <option value="anomalie_czasowe">anomalie_czasowe</option>
+                <option value="domena_catch_all">domena_catch_all</option>
+              </select>
+              <select id="filter-sort" aria-label="Sortowanie">
+                <option value="score_desc">Sortuj: wynik (malejąco)</option>
+                <option value="breaches_desc">Sortuj: liczba wycieków</option>
+                <option value="newest_desc">Sortuj: najnowszy wyciek</option>
+                <option value="oldest_asc">Sortuj: najstarszy wyciek</option>
+                <option value="email_asc">Sortuj: adres A–Z</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="panel" id="results-empty-state">
+            <div class="empty-state">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                <path d="M3 10h18M9 10v10"></path>
+              </svg>
+              <h3>Brak wybranego raportu</h3>
+              <p>Uruchom nowy skan w widoku „Skaner” (również w trybie offline) albo wybierz wcześniej zapisaną sesję z listy powyżej.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-empty-go-scanner">Przejdź do Skanera</button>
+            </div>
+          </div>
+
+          <div class="panel" id="v2-dossier-panel" hidden></div>
+
+          <div class="panel table-panel" id="results-table-panel" hidden>
+            <div class="table-wrap">
+              <table class="evidence-table" aria-label="Macierz dowodów adres × źródło">
+                <thead>
+                  <tr>
+                    <th>Adres e-mail</th>
+                    <th class="num">Wynik</th>
+                    <th>Pewność</th>
+                    <th class="mat" title="GHUNT-Masscan">GH</th>
+                    <th class="mat" title="Wycieki / Infostealery">Wyc</th>
+                    <th class="mat" title="User Scanner">US</th>
+                    <th class="mat" title="Maigret">MG</th>
+                    <th class="mat" title="Tożsamość (--identity)">ID</th>
+                    <th class="mat" title="API z kluczem (--need-api-free)">API</th>
+                    <th>Flagi</th>
+                  </tr>
+                </thead>
+                <tbody id="results-tbody"></tbody>
+              </table>
+            </div>
+            <div class="legend-row" aria-label="Legenda symboli macierzy">
+              <span><span class="mat-pill st-hit">●</span> Trafienie</span>
+              <span><span class="mat-pill st-partial">◐</span> Częściowy sygnał</span>
+              <span><span class="mat-pill st-none">○</span> Brak</span>
+              <span><span class="mat-pill st-skip">—</span> Nie sprawdzono / limit</span>
+              <span><span class="mat-pill st-err">✕</span> Błąd</span>
+            </div>
+          </div>
+
+          <!-- Zakładki kontekstowe pod tabelą -->
+          <div class="panel" id="results-extras-panel" hidden>
+            <div class="subtabs" role="tablist">
+              <button type="button" class="subtab is-active" data-subtab="pivots" role="tab">Nowe tropy</button>
+              <button type="button" class="subtab" data-subtab="company" role="tab">Kontekst firmowy</button>
+              <button type="button" class="subtab" data-subtab="maigret" role="tab">Maigret</button>
+              <button type="button" class="subtab" data-subtab="dorking" role="tab">Dorking</button>
+            </div>
+            <div id="subtab-content" class="subtab-body"></div>
+          </div>
+
+          <div class="panel" id="raw-json-panel" hidden>
+            <div class="panel-head">
+              <h2>Surowy JSON raportu</h2>
+              <button type="button" class="btn-link" id="btn-close-raw-json">Zamknij</button>
+            </div>
+            <pre class="code-box" id="raw-json-box"></pre>
+          </div>
+        </section>
+
+        <!-- ── WIDOK 3: KLUCZE API ───────────────────────────────────────── -->
+        <section class="view" id="view-keys" hidden>
+          <div class="panel">
+            <div class="keys-toolbar">
+              <div>
+                <h2 id="keys-summary-heading">Klucze API: 0/33</h2>
+                <p class="muted-note">Zapisywane wyłącznie lokalnie z uprawnieniami <code>0600</code>. Interfejs nigdy nie otrzymuje pełnych wartości sekretów.</p>
+              </div>
+              <div class="keys-actions">
+                <label class="field-inline">
+                  <span>Zapisuj do</span>
+                  <select id="keys-target-select">
+                    <option value="user">~/.config/namesur_osint/api_keys.env</option>
+                    <option value="project">Lokalny .env projektu</option>
+                  </select>
+                </label>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-verify-keys">Testuj aktywne klucze</button>
+              </div>
+            </div>
+            <div id="keys-verify-results" class="verify-box" hidden></div>
+          </div>
+
+          <div id="keys-categories-container" class="keys-categories"></div>
+        </section>
+
+        <!-- ── WIDOK 4: DIAGNOSTYKA ──────────────────────────────────────── -->
+        <section class="view" id="view-doctor" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Diagnostyka środowiska lokalnego</h2>
+                <p class="muted-note">W pełni offline — nie wysyła żadnych zapytań do zewnętrznych API wycieków.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-doctor">Odśwież diagnostykę</button>
+            </div>
+            <div class="table-wrap">
+              <table class="doctor-table">
+                <thead>
+                  <tr>
+                    <th>Komponent</th>
+                    <th>Status</th>
+                    <th>Szczegóły</th>
+                    <th>Sugerowane działanie</th>
+                  </tr>
+                </thead>
+                <tbody id="doctor-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Szuflada szczegółów kandydata (position: fixed, Escape zamyka) -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="detail-drawer" id="detail-drawer" aria-label="Szczegóły kandydata" hidden>
+    <div class="drawer-head">
+      <div class="drawer-title-wrap">
+        <h2 id="drawer-email" class="mono-email">—</h2>
+        <div class="drawer-meta" id="drawer-meta"></div>
+      </div>
+      <div class="drawer-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-email">Kopiuj e-mail</button>
+        <button type="button" class="btn-icon" id="btn-close-drawer" aria-label="Zamknij szczegóły">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

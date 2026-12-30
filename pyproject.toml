@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "namesur-osint"
+version = "1.0.0"
+description = "Narzędzie CLI OSINT do generowania i heurystycznego typowania adresów e-mail (wyłącznie stdlib w rdzeniu)."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+# Rdzeń projektu nie ma zewnętrznych zależności (100% biblioteka standardowa Pythona 3.10+).
+# Narzędzia CLI (user-scanner, maigret, ghunt) mają konfliktujące wersje httpx/rich/curl-cffi,
+# dlatego `install.sh` / `install.ps1` instalują je w izolowanych środowiskach `.tools/venvs/*`.
+dependencies = []
+
+[project.optional-dependencies]
+# Opcjonalna obsługa pojedynczego proxy SOCKS5 (socks5://, socks5h://)
+proxy = ["PySocks>=1.7.1"]
+# Narzędzia deweloperskie i testowe
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+namesur = "namesur.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["namesur*"]
+
+[tool.setuptools.package-data]
+"namesur.web_gui" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

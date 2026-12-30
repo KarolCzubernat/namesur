@@ -1,0 +1,36 @@
+# Środowiska Python i zewnętrzne narzędzia klonowane przy instalacji
+.venv/
+.tools/
+ghunt_masscan/
+
+# Python / build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+
+# Lokalne cache, raporty, testy ad-hoc i sekrety
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.cache/
+reports/
+TESTS123/
+.agents/
+.env
+.env.*
+!.env.example
+creds.m
+*.cookie
+*.cookies
+cookies.json
+*.session
+
+# macOS / edytory
+.DS_Store
+.vscode/
+.idea/
